@@ -66,6 +66,8 @@
     "build:agent-skills": "node scripts/build-agent-skills-index.mjs",
     "prebuild": "npm run product:facts && npm run build:openapi && npm run build:agent-skills",
     "build": "npm run security:vite-env-secrets -- --strict-local && npm run build:blog && npm run build:crawlable-corpus && npm run build:sitemap && tsc && vite build",
+    "build:app-only": "cross-env-shell VITE_APP_ONLY_LOCAL_DEV=true VITE_BASE_PATH=/worldmonitor/ \"npm run build\"",
+    "dev:app-only": "cross-env VITE_APP_ONLY_LOCAL_DEV=true vite",
     "build:sidecar-sebuf": "node scripts/build-sidecar-sebuf.mjs",
     "build:desktop": "npm run security:vite-env-secrets -- --strict-local && node scripts/build-sidecar-sebuf.mjs && node scripts/build-sidecar-handlers.mjs && tsc && vite build",
     "prebuild:full": "npm run product:facts",

@@ -8,6 +8,7 @@
  */
 
 import { mlWorker } from './ml-worker';
+import { summarizePublicHeadlines } from './local-summarizer';
 import { getRpcBaseUrl, getRpcErrorStatusCode } from '@/services/rpc-client';
 import { SITE_VARIANT } from '@/config';
 import { BETA_MODE } from '@/config/beta';
@@ -105,7 +106,7 @@ const emptySummaryFallback: SummarizeArticleResponse = { summary: '', provider: 
 
 interface ApiProviderDef {
   featureId: RuntimeFeatureId;
-  provider: Exclude<AttemptedSummarizationProvider, 'browser'>;
+  provider: Exclude<AttemptedSummarizationProvider, 'browser' | 'mock'>;
   label: string;
 }
 
@@ -289,6 +290,17 @@ export async function generateSummary(
 ): Promise<SummarizationResult | null> {
   if (!headlines || headlines.length < 2) {
     return null;
+  }
+
+  // The cloud-ready app-only profile must not contact paid LLMs (or require a
+  // local inference-model download). It still keeps the summary controls
+  // useful by producing a transparent deterministic digest from public data.
+  if (import.meta.env.VITE_APP_ONLY_LOCAL_DEV === 'true') {
+    onProgress?.(1, 1, 'Creating a local public-data digest...');
+    const summary = summarizePublicHeadlines(headlines);
+    return summary
+      ? { summary, provider: 'mock', model: 'public-headline-digest', cached: false }
+      : null;
   }
 
   const bodies = options?.bodies;
