@@ -102,6 +102,23 @@ npm run dev:energy     # energy.worldmonitor.app
 
 See the **[self-hosting guide](https://www.worldmonitor.app/docs/getting-started)** for deployment options (Vercel, Docker, static).
 
+### App-only (zero-credential) PWA
+
+For a static, mobile-friendly build that uses only public datasets and never
+calls a paid cloud LLM, copy `.env.app-only.example` to `.env.local` and run:
+
+```bash
+npm run dev:app-only
+# or build the static PWA
+npm run build:app-only
+```
+
+In this profile, the summary controls use a deterministic on-device
+public-headline digest (`public-headline-digest`), rather than uploading data to
+an AI provider. Public upstream sources can still be subject to their own
+availability and browser CORS policies; credential-backed and server-only panels
+remain unavailable on a purely static host.
+
 ---
 
 ## Tech Stack

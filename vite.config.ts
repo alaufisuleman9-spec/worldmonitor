@@ -870,10 +870,14 @@ export default defineConfig(({ mode }) => {
 
   const isE2E = process.env.VITE_E2E === '1';
   const isDesktopBuild = process.env.VITE_DESKTOP_RUNTIME === '1';
+  // GitHub Pages serves project sites below /<repository>/ rather than at the
+  // origin. Keep this opt-in so the production deployment remains root-hosted.
+  const basePath = (process.env.VITE_BASE_PATH || '/').replace(/\/?$/, '/');
   const activeVariant = process.env.VITE_VARIANT || 'full';
   const activeMeta = VARIANT_META[activeVariant] || VARIANT_META.full;
 
   return {
+    base: basePath,
     html: {
       cspNonce: STATIC_SCRIPT_NONCE,
     },
@@ -935,17 +939,17 @@ export default defineConfig(({ mode }) => {
           name: `${activeMeta.siteName} - ${activeMeta.subject}`,
           short_name: activeMeta.shortName,
           description: activeMeta.description,
-          start_url: '/dashboard',
-          scope: '/',
+          start_url: `${basePath}dashboard`,
+          scope: basePath,
           display: 'standalone',
           orientation: 'any',
           theme_color: '#0a0f0a',
           background_color: '#0a0f0a',
           categories: activeMeta.categories,
           icons: [
-            { src: '/favico/android-chrome-192x192.png', sizes: '192x192', type: 'image/png' },
-            { src: '/favico/android-chrome-512x512.png', sizes: '512x512', type: 'image/png' },
-            { src: '/favico/android-chrome-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+            { src: `${basePath}favico/android-chrome-192x192.png`, sizes: '192x192', type: 'image/png' },
+            { src: `${basePath}favico/android-chrome-512x512.png`, sizes: '512x512', type: 'image/png' },
+            { src: `${basePath}favico/android-chrome-512x512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
 
@@ -981,7 +985,7 @@ export default defineConfig(({ mode }) => {
           // Web Push handler (Phase 6). importScripts runs in the SW
           // context; /push-handler.js is a static file copied from
           // public/ and attaches 'push' + 'notificationclick' listeners.
-          importScripts: ['/push-handler.js'],
+          importScripts: [`${basePath}push-handler.js`],
 
           runtimeCaching: [
             {

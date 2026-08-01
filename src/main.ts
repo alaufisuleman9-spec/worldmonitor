@@ -525,7 +525,9 @@ if (!('__TAURI_INTERNALS__' in window) && !('__TAURI__' in window) && 'serviceWo
     } catch {}
   };
 
-  navigator.serviceWorker.register('/sw.js', { scope: '/' })
+  // BASE_URL is '/' for normal deployments and '/<repo>/' on GitHub Pages.
+  // Registering relative to it keeps the PWA installable from a project site.
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
     .then((registration) => {
       console.log('[PWA] Service worker registered');
 
