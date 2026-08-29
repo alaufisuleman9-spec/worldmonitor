@@ -34,6 +34,26 @@ const LOCALE_PRIMARY_RE = /^[a-z]{2,3}$/;
 // ISO 3166-1 alpha-2.
 const COUNTRY_RE = /^[A-Z]{2}$/;
 
+// Rate limiting: cap how often a single userId can invoke ensureRecord.
+// In-memory map is per-Convex-instance and best-effort — it protects
+// against a buggy/hostile client hammering session-init, not a strict
+// distributed limit. For a hard guarantee across instances, back this
+// with a Convex table.
+const RATE_LIMIT_WINDOW_MS = 10_000; // 10s
+const RATE_LIMIT_MAX_CALLS = 3; // max calls per userId per window
+const rateLimitState = new Map<string, { count: number; windowStart: number }>();
+
+function isRateLimited(userId: string): boolean {
+  const now = Date.now();
+  const entry = rateLimitState.get(userId);
+  if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
+    rateLimitState.set(userId, { count: 1, windowStart: now });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > RATE_LIMIT_MAX_CALLS;
+}
+
 function isValidTimezone(tz: string): boolean {
   // Use try/catch around `new Intl.DateTimeFormat(undefined, { timeZone })`
   // rather than `Intl.supportedValuesOf('timeZone').includes(...)`. The
@@ -57,9 +77,6 @@ export const ensureRecord = mutation({
   },
   handler: async (ctx, args) => {
     // ──── Validation ────
-    // On any validation failure: warn-log + return {ok: false, reason,
-    // field}. Never throw — the client's auth path must not break on
-    // a transient bad input.
     if (
       args.localeTag.length > MAX_LOCALE_TAG_LEN ||
       !LOCALE_TAG_RE.test(args.localeTag)
@@ -99,10 +116,20 @@ export const ensureRecord = mutation({
       return { ok: false as const, reason: "unauthenticated" as const };
     }
     const userId = identity.subject;
+
+    // ──── Rate limit ────
+    if (isRateLimited(userId)) {
+      console.warn(`[users:ensureRecord] rate limit exceeded for userId: ${userId}`);
+      return { ok: false as const, reason: "rate-limited" as const };
+    }
+
     // Email may be empty for phone-only signups; treated as "no email
     // observed yet" — we'll fill it on a later call when one is added.
     const incomingEmail = (identity.email ?? "").trim();
     const incomingNormalizedEmail = incomingEmail.toLowerCase();
+    // Clerk's identity token includes email_verified when an email is
+    // present. Treated as unknown/false if absent rather than assumed true.
+    const incomingEmailVerified = identity.email_verified === true;
 
     // ──── Upsert ────
     const now = Date.now();
@@ -112,16 +139,6 @@ export const ensureRecord = mutation({
       .unique();
 
     if (existing) {
-      // Patch policy:
-      // - locale fields: always refresh (last-write-wins; users do switch
-      //   browser locale legitimately).
-      // - timezone / country: refresh only if explicitly provided in this
-      //   call. An omitted optional arg means "no new data this session",
-      //   not "clear it".
-      // - email / normalizedEmail: refresh on every call when identity
-      //   supplies a non-empty value (Clerk identity is source of truth;
-      //   users do change their primary email). Empty incoming → leave
-      //   existing alone (defends transient gaps during email-change flows).
       const patch: Record<string, unknown> = {
         localeTag: args.localeTag,
         localePrimary: args.localePrimary,
@@ -132,6 +149,7 @@ export const ensureRecord = mutation({
       if (incomingEmail.length > 0) {
         patch.email = incomingEmail;
         patch.normalizedEmail = incomingNormalizedEmail;
+        patch.emailVerified = incomingEmailVerified;
       }
       await ctx.db.patch(existing._id, patch);
       return { ok: true as const, action: "patched" as const };
@@ -142,6 +160,7 @@ export const ensureRecord = mutation({
       email: incomingEmail.length > 0 ? incomingEmail : undefined,
       normalizedEmail:
         incomingNormalizedEmail.length > 0 ? incomingNormalizedEmail : undefined,
+      emailVerified: incomingEmail.length > 0 ? incomingEmailVerified : undefined,
       localeTag: args.localeTag,
       localePrimary: args.localePrimary,
       timezone: args.timezone,
